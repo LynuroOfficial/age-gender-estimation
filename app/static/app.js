@@ -55,6 +55,16 @@ function setBusy(on) {
 }
 
 // ------------------------------------------------------------------ results
+// The number on screen only changes when the smoothed estimate moves by at least
+// 1.5 years (hysteresis), so it does not flicker between e.g. 24 and 25 in live video.
+const shownAge = new Map();
+function displayAge(f) {
+  const prev = shownAge.get(f.id);
+  const next = prev === undefined || Math.abs(f.age - prev) >= 1.5 ? Math.round(f.age) : prev;
+  shownAge.set(f.id, next);
+  return next;
+}
+
 function cardFor(face, index) {
   const li = document.createElement("li");
   li.className = "card";
@@ -69,33 +79,46 @@ function cardFor(face, index) {
       <b></b>
     </div>
     <div class="card-range">
+      <p class="verdict"></p>
       <div class="range-bar"><span class="range-fill"></span><span class="range-dot"></span></div>
-      <p class="range-text"></p>
     </div>`;
   return li;
 }
 
-function updateCard(li, f, n) {
+function updateCard(li, f, n, fresh) {
+  const age = displayAge(f);
+  // interval follows the displayed number, so the sentence and the number always agree
+  const shift = age - f.age;
+  const lo = Math.max(0, Math.round(f.age_range[0] + shift));
+  const hi = Math.min(100, Math.round(f.age_range[1] + shift));
+  const conf = Math.round(f.gender_confidence * 100);
+  const key = `${n}|${age}|${lo}|${hi}|${f.gender}|${conf}`;
+  if (li.dataset.key === key) return;          // nothing visible changed
+  li.dataset.key = key;
+
   li.querySelector(".who").textContent = `نفر ${fa(n)}`;
   li.querySelector(".gender").textContent = GENDER[f.gender];
-  countUp(li.querySelector(".num"), Math.round(f.age));
-  const conf = Math.round(f.gender_confidence * 100);
+  const num = li.querySelector(".num");
+  if (fresh) countUp(num, age); else { num.dataset.v = age; num.textContent = fa(age); }
   li.querySelector(".ring b").textContent = `${fa(conf)}٪`;
   requestAnimationFrame(() => {
     li.querySelector(".ring .fg").style.strokeDashoffset = RING * (1 - f.gender_confidence);
   });
+  li.querySelector(".verdict").innerHTML =
+    `با اطمینان ${fa(Math.round(f.age_range_confidence * 100))}٪، سن این شخص بین ` +
+    `<b>${fa(lo)}</b> تا <b>${fa(hi)}</b> سال است.`;
   const fill = li.querySelector(".range-fill");
-  fill.style.left = `${f.age_range[0]}%`;
-  fill.style.width = `${f.age_range[1] - f.age_range[0]}%`;
-  li.querySelector(".range-dot").style.left = `${Math.min(100, Math.max(0, f.age))}%`;
-  li.querySelector(".range-text").textContent =
-    `به احتمال زیاد بین ${fa(f.age_range[0])} تا ${fa(f.age_range[1])} سال`;
+  fill.style.left = `${lo}%`;
+  fill.style.width = `${hi - lo}%`;
+  li.querySelector(".range-dot").style.left = `${Math.min(100, Math.max(0, age))}%`;
 }
 
 function render(pred) {
   last = pred;
+  // the server lists faces right to left; the camera view is mirrored, so flip the order there
+  const faces = pred ? (mode === "camera" ? [...pred.faces].reverse() : pred.faces) : [];
+  if (!pred) shownAge.clear();
   drawOverlay();
-  const faces = pred ? pred.faces : [];
   els.count.textContent = `${fa(faces.length)} چهره`;
 
   // cards are keyed by face id: existing ones update in place, new ones spring in
@@ -108,9 +131,12 @@ function render(pred) {
   }
   faces.forEach((f, i) => {
     let li = els.cards.querySelector(`.card[data-id="${f.id}"]:not(.leaving)`);
-    if (!li) { li = cardFor(f, i); els.cards.appendChild(li); }
-    updateCard(li, f, i + 1);
-    els.cards.appendChild(li); // keep order
+    const fresh = !li;
+    if (fresh) li = cardFor(f, i);
+    updateCard(li, f, i + 1, fresh);
+    // move the node only when its position is wrong: re-inserting a node restarts its animation
+    const live = [...els.cards.children].filter((c) => !c.classList.contains("leaving"));
+    if (live[i] !== li) els.cards.insertBefore(li, live[i] || null);
   });
 
   // age scale
@@ -126,8 +152,9 @@ function render(pred) {
       els.scale.appendChild(pin);
     }
     pins.delete(String(f.id));
-    pin.style.left = `${Math.min(97, Math.max(3, f.age))}%`;
-    pin.querySelector("b").textContent = fa(f.age);
+    const a = shownAge.get(f.id) ?? Math.round(f.age);
+    pin.style.left = `${Math.min(97, Math.max(3, a))}%`;
+    pin.querySelector("b").textContent = fa(a);
   }
   pins.forEach((p) => p.remove());
 
@@ -179,7 +206,7 @@ function drawOverlay() {
     ctx.shadowBlur = 0;
 
     // label chip above the face
-    const label = `${fa(f.age)} سال، ${GENDER[f.gender]}`;
+    const label = `${fa(shownAge.get(f.id) ?? Math.round(f.age))} سال، ${GENDER[f.gender]}`;
     const tw = ctx.measureText(label).width + 22, th = fs * 1.9;
     const lx = Math.max(ox, Math.min(x + bw / 2 - tw / 2, ox + w - tw));
     const ly = y - th - 8 >= oy ? y - th - 8 : y + bh + 8;

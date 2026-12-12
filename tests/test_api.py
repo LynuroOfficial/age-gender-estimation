@@ -46,6 +46,7 @@ def test_predict_finds_face(client):
     f = body["faces"][0]
     assert 0 <= f["age"] <= 100 and f["gender"] in ("male", "female")
     assert f["age_range"][0] <= f["age"] <= f["age_range"][1]
+    assert f["age_range_confidence"] == pytest.approx(0.8)
 
 
 def test_predict_no_face(client):

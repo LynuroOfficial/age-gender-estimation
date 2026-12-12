@@ -18,6 +18,7 @@ Only ONNX Runtime and OpenCV are needed at run time, not TensorFlow.
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -38,8 +39,22 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).resolve().parent / "static"
 MODEL_PATH = Path(os.environ.get("MODEL_PATH", ROOT / "models" / "age_gender_mobilenetv3.onnx"))
 MAX_UPLOAD_MB = 10
+CALIBRATION_PATH = Path(os.environ.get("CALIBRATION_PATH", ROOT / "models" / "age_calibration.json"))
 MAX_SIDE = 1600       # large photos are downscaled before processing (speed)
-AGE_MAE = 5.0         # test-set mean absolute error of the model, shown as uncertainty
+AGE_MAE = 5.0         # test-set mean absolute error, used when no calibration file exists
+
+
+def load_calibration() -> tuple[float, list[dict]]:
+    """Age-dependent interval half-widths fitted on the validation set (src/calibrate.py)."""
+    if CALIBRATION_PATH.exists():
+        cal = json.loads(CALIBRATION_PATH.read_text(encoding="utf-8"))
+        return cal["coverage_target"], cal["bins"]
+    return 0.68, [{"from": 0, "to": 1000, "half_width": AGE_MAE}]
+
+
+def interval(age: float) -> tuple[float, float]:
+    hw = next((b["half_width"] for b in state["bins"] if b["from"] <= age < b["to"]), state["bins"][-1]["half_width"])
+    return max(0.0, age - hw), min(100.0, age + hw)
 
 
 class Box(BaseModel):
@@ -54,6 +69,7 @@ class FaceResult(BaseModel):
     box: Box
     age: float
     age_range: tuple[float, float]
+    age_range_confidence: float
     gender: str
     gender_confidence: float
 
@@ -73,6 +89,7 @@ async def lifespan(_: FastAPI):
     if not MODEL_PATH.exists():
         raise RuntimeError(f"Model file not found: {MODEL_PATH}. Set MODEL_PATH or run src.export_onnx.")
     state["predictor"] = AgeGenderPredictor(MODEL_PATH)
+    state["coverage"], state["bins"] = load_calibration()
     # the OpenCV face detector keeps per-call state, so calls are serialised
     state["lock"] = threading.Lock()
     yield
@@ -100,11 +117,13 @@ def to_response(img: np.ndarray, results: list[dict], start: float) -> Predictio
     for i, r in enumerate(results):
         x, y, bw, bh = r["box"]
         age = round(r["age"], 1)
+        lo, hi = interval(age)
         faces.append(FaceResult(
             id=r.get("track_id", i + 1),
             box=Box(x=x, y=y, w=bw, h=bh),
             age=age,
-            age_range=(round(max(0.0, age - AGE_MAE), 1), round(min(100.0, age + AGE_MAE), 1)),
+            age_range=(round(lo, 1), round(hi, 1)),
+            age_range_confidence=state["coverage"],
             gender=r["gender"],
             gender_confidence=round(r["gender_confidence"], 3),
         ))
@@ -124,7 +143,8 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "model": MODEL_PATH.name, "age_mae_years": AGE_MAE}
+    return {"status": "ok", "model": MODEL_PATH.name, "age_mae_years": AGE_MAE,
+            "age_range_confidence": state["coverage"]}
 
 
 @app.post("/api/predict", response_model=Prediction)
@@ -140,7 +160,7 @@ def predict(file: UploadFile = File(..., description="Photo (JPEG, PNG or WebP)"
 @app.websocket("/api/stream")
 async def stream(ws: WebSocket):
     await ws.accept()
-    tracker = FaceTracker()
+    tracker = FaceTracker(alpha=0.15)  # stronger smoothing for live video
     try:
         while True:
             data = await ws.receive_bytes()

@@ -22,9 +22,14 @@ pip install -r requirements.txt
 uvicorn app.main:app            # open http://127.0.0.1:8000
 ```
 
-Upload a photo or turn on the webcam. Every face gets an age, an age range
-(± the model's 5-year mean error, also drawn on a 0-100 age line), and a
-gender with its confidence. Interactive API documentation: http://127.0.0.1:8000/docs
+Upload a photo or turn on the webcam. Every face gets its most likely age, a
+calibrated 80 % age interval ("with 80 % confidence the age is between A and B")
+and a gender with its confidence.
+
+The interval comes from split conformal prediction (`python -m src.calibrate`):
+per predicted-age group, the 80th percentile of validation errors. On the test
+set the real age falls inside the interval 80.6 % of the time. Widths range from
+±1.3 years (age 0-5) to ±12.6 years (70+). Interactive API documentation: http://127.0.0.1:8000/docs
 
 | Endpoint | Purpose |
 |---|---|

@@ -399,7 +399,7 @@ svg { flex: none; }
   font-size: 0.8rem; font-weight: 800; color: #fff;
 }
 
-.card-range { grid-area: range; margin-top: 0.55rem; }
+.card-range { grid-area: range; margin-top: 0.4rem; }
 .range-bar { position: relative; height: 6px; border-radius: 6px; background: rgb(255 255 255 / 0.07); direction: ltr; }
 .range-fill {
   position: absolute; top: 0; bottom: 0; border-radius: 6px;
@@ -411,7 +411,8 @@ svg { flex: none; }
   background: #fff; box-shadow: 0 0 0 3px var(--c), 0 0 14px var(--c);
   transition: left 0.6s var(--spring);
 }
-.range-text { margin-top: 0.3rem; font-size: 0.78rem; color: var(--muted); }
+.verdict { margin: 0 0 0.5rem; font-size: 0.86rem; line-height: 1.75; color: var(--muted); }
+.verdict b { color: #fff; font-weight: 800; }
 
 /* empty state */
 .empty {
