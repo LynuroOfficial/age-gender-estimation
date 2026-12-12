@@ -15,9 +15,34 @@ ImageNet-pretrained backbones (transfer learning).
               └──────────────────────┘
 ```
 
+## Quick start (web app)
+
+```bash
+pip install -r requirements.txt
+uvicorn app.main:app            # open http://127.0.0.1:8000
+```
+
+Upload a photo or turn on the webcam. Every face gets an age, an age range
+(± the model's 5-year mean error, also drawn on a 0-100 age line), and a
+gender with its confidence. Interactive API documentation: http://127.0.0.1:8000/docs
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | service status |
+| `POST /api/predict` | multipart image -> JSON with one entry per face |
+| `WS /api/stream` | webcam: binary JPEG frames in, JSON out; per-connection face tracking |
+
+Images are processed in memory and never stored. The server needs only
+onnxruntime and OpenCV, not TensorFlow. The trained model ships in
+`models/age_gender_mobilenetv3.onnx` (13 MB); set `MODEL_PATH` to use another one.
+
 ## Project structure
 
 ```
+├── app/
+│   ├── main.py           FastAPI service: REST + WebSocket API, serves the web UI
+│   └── static/           web interface (HTML/CSS/JS, Persian, right-to-left)
+├── models/               trained ONNX model used by the app
 ├── configs/config.yaml   all hyper-parameters in one place
 ├── src/
 │   ├── data.py           filename parsing, stratified train/val/test split, tf.data pipeline + augmentation
@@ -141,9 +166,17 @@ Speed (laptop CPU, 640x480 frame, one face): detection 18 ms + model 6 ms,
 **~37 FPS end to end**. The ONNX model gives the same outputs as Keras
 (max difference 2e-5 years) and is 3x faster.
 
+## Data and licence notes
+
+UTKFace is provided for non-commercial research purposes only; the shipped
+model is trained on it and inherits that restriction. Gender labels in UTKFace
+are binary, and the dataset is unbalanced across age and ethnicity (see the
+per-group errors above), so predictions are estimates of apparent age and
+should not be used for decisions about individuals.
+
 ## Roadmap
 
 - [x] Phase 1: multi-task transfer-learning model, proper evaluation
 - [x] Phase 2: modern face detector + alignment, ONNX export, multi-face tracking
-- [ ] Phase 3: REST API (FastAPI) + web UI
+- [x] Phase 3: REST + WebSocket API (FastAPI) and web interface
 - [ ] Phase 4: Docker packaging and deployment

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تخمین سن و جنسیت از چهره</title>
+  <meta name="description" content="تخمین سن و جنسیت از روی عکس یا وبکم با یادگیری عمیق">
+  <link rel="preload" href="/static/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="masthead">
+    <h1>چند ساله به نظر می‌رسد؟</h1>
+    <p class="lede">یک عکس بدهید یا دوربین را روشن کنید. مدل برای هر چهره، سن ظاهری و جنسیت را تخمین می‌زند.</p>
+  </header>
+
+  <main class="layout">
+    <section class="stage-col" aria-label="تصویر ورودی">
+      <div class="modes" role="tablist" aria-label="منبع تصویر">
+        <button role="tab" id="tab-photo" aria-selected="true" aria-controls="stage">عکس</button>
+        <button role="tab" id="tab-camera" aria-selected="false" aria-controls="stage">دوربین زنده</button>
+      </div>
+
+      <div class="stage" id="stage">
+        <span class="corner tl"></span><span class="corner tr"></span>
+        <span class="corner bl"></span><span class="corner br"></span>
+
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <span class="drop-title">عکس را اینجا رها کنید</span>
+          <span class="drop-sub">یا برای انتخاب فایل کلیک کنید. JPEG، PNG یا WebP، تا ۱۰ مگابایت</span>
+        </label>
+
+        <div class="view" id="view" hidden>
+          <img id="photo" alt="عکس انتخاب‌شده">
+          <video id="video" playsinline muted hidden></video>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+        </div>
+
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="stage-actions">
+        <button class="secondary" id="another" hidden>عکس دیگر</button>
+        <button class="secondary" id="stop" hidden>خاموش کردن دوربین</button>
+        <span class="meter" id="meter"></span>
+      </div>
+    </section>
+
+    <section class="results-col" aria-labelledby="results-title">
+      <h2 id="results-title">نتیجه</h2>
+      <ol class="faces" id="faces"></ol>
+      <p class="empty" id="empty">هنوز تصویری بررسی نشده است.</p>
+    </section>
+
+    <section class="ruler-wrap" aria-labelledby="ruler-title">
+      <h2 id="ruler-title">روی خط سن</h2>
+      <p class="ruler-note">هر نوار، بازه‌ای است که سن واقعی به احتمال زیاد در آن است. مدل روی داده آزمون به‌طور میانگین ۵ سال خطا دارد.</p>
+      <div class="ruler" id="ruler">
+        <div class="ruler-track" id="ruler-track"></div>
+        <div class="ruler-ticks" id="ruler-ticks" aria-hidden="true"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <p>تصویرها فقط در حافظه پردازش می‌شوند و هیچ‌جا ذخیره نمی‌شوند.</p>
+    <p>سن تخمینی، سن ظاهری است و ممکن است با سن واقعی فرق کند. جنسیت فقط به دو دسته‌ای که در داده آموزشی بوده محدود است.</p>
+    <p>مدل MobileNetV3 که روی دیتاست UTKFace آموزش دیده، با تشخیص چهره YuNet. برای برنامه‌نویس‌ها: <a href="/docs">مستندات API</a></p>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

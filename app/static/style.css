@@ -1,0 +1,213 @@
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/static/fonts/Vazirmatn.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --paper: #eef0ec;
+  --ink: #1d2421;
+  --graphite: #5e6862;
+  --rule: #c9cfc9;
+  --cobalt: #2f4fd0;
+  --stage: #1d2421;
+  --danger: #a3341f;
+
+  --step--1: 0.875rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.6rem;
+  --step-4: clamp(2.2rem, 5.5vw, 3.9rem);
+  --age: clamp(2.8rem, 6vw, 3.6rem);
+
+  --gap: clamp(1rem, 3vw, 2rem);
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--paper); color: var(--ink); }
+
+body {
+  margin: 0;
+  font-family: "Vazirmatn", Tahoma, sans-serif;
+  font-size: var(--step-0);
+  line-height: 1.75;
+}
+
+h1, h2 { margin: 0; font-weight: 800; line-height: 1.2; }
+h2 { font-size: var(--step-1); }
+a { color: var(--cobalt); }
+
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 3px; }
+
+/* ---------- header ---------- */
+.masthead {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 6vw, 4rem) var(--gap) 1.5rem;
+}
+.masthead h1 {
+  font-size: var(--step-4);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.lede {
+  max-width: 34em;
+  margin: 0.75rem 0 0;
+  font-size: var(--step-1);
+  color: var(--graphite);
+}
+
+/* ---------- layout ---------- */
+.layout {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0 var(--gap) var(--gap);
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(16rem, 1fr);
+  grid-template-areas: "stage results" "ruler ruler";
+  gap: var(--gap) clamp(1.5rem, 4vw, 3rem);
+}
+.stage-col { grid-area: stage; }
+.results-col { grid-area: results; }
+.ruler-wrap { grid-area: ruler; }
+
+@media (max-width: 52rem) {
+  .layout { grid-template-columns: 1fr; grid-template-areas: "stage" "results" "ruler"; }
+}
+
+/* ---------- buttons ---------- */
+button {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 999px;
+  padding: 0.45rem 1.2rem;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+}
+button:hover { background: rgba(29, 36, 33, 0.06); }
+
+.modes { display: inline-flex; gap: 0.25rem; margin-bottom: 0.75rem; }
+.modes button { border-color: transparent; }
+.modes button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+
+.stage-actions {
+  display: flex; align-items: center; gap: 0.75rem;
+  min-height: 2.75rem; margin-top: 0.75rem;
+}
+.meter { margin-inline-start: auto; color: var(--graphite); font-size: var(--step--1); }
+
+/* ---------- stage (viewfinder) ---------- */
+.stage {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: var(--stage);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.corner {
+  position: absolute; width: 1.75rem; height: 1.75rem; z-index: 3; pointer-events: none;
+  border: 0 solid var(--cobalt);
+}
+.corner.tl { top: 0.9rem; left: 0.9rem; border-top-width: 3px; border-left-width: 3px; }
+.corner.tr { top: 0.9rem; right: 0.9rem; border-top-width: 3px; border-right-width: 3px; }
+.corner.bl { bottom: 0.9rem; left: 0.9rem; border-bottom-width: 3px; border-left-width: 3px; }
+.corner.br { bottom: 0.9rem; right: 0.9rem; border-bottom-width: 3px; border-right-width: 3px; }
+
+.drop {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.4rem; padding: 2rem; text-align: center;
+  color: var(--paper); cursor: pointer;
+}
+.drop-title { font-size: var(--step-2); font-weight: 700; }
+.drop-sub { color: #aab3ad; max-width: 26em; }
+.drop.dragging { background: rgba(47, 79, 208, 0.25); }
+.drop:focus-within { outline: 3px solid var(--cobalt); outline-offset: -6px; }
+
+.view { position: absolute; inset: 0; }
+.view[hidden], #photo[hidden], #video[hidden], .drop[hidden] { display: none; }
+/* media and overlay share the whole stage; the drawn image area is computed in JS */
+#photo, #video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+#photo, #video { object-fit: contain; }
+#video { transform: scaleX(-1); }        /* shown mirrored, like a mirror */
+#overlay { pointer-events: none; }
+
+.status {
+  position: absolute; inset-inline: 0; bottom: 0; margin: 0; z-index: 2;
+  padding: 0.6rem 1rem; color: var(--paper); font-size: var(--step--1);
+  background: rgba(29, 36, 33, 0.85);
+}
+.status:empty { display: none; }
+.status.error { background: var(--danger); }
+
+/* ---------- results ---------- */
+.results-col h2 { padding-bottom: 0.5rem; border-bottom: 1.5px solid var(--ink); }
+.faces { list-style: none; margin: 0; padding: 0; }
+.face {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 1rem;
+  align-items: baseline;
+  padding: 1rem 0 1rem 0;
+  padding-inline-start: 0.9rem;
+  border-bottom: 1px solid var(--rule);
+  border-inline-start: 5px solid var(--c);
+}
+.face-age { font-size: var(--age); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.face-age small { font-size: var(--step-0); font-weight: 600; margin-inline-start: 0.25rem; }
+.face-detail { color: var(--graphite); line-height: 1.6; }
+.face-detail strong { color: var(--ink); font-weight: 700; }
+.empty { color: var(--graphite); margin: 1rem 0 0; }
+.empty[hidden] { display: none; }
+
+/* ---------- age ruler (the one memorable element) ---------- */
+.ruler-wrap h2 { margin-bottom: 0.25rem; }
+.ruler-note { margin: 0 0 1.25rem; color: var(--graphite); max-width: 46em; }
+.ruler { direction: ltr; position: relative; padding: 0 0.5rem; }
+.ruler-track {
+  position: relative; height: 4.5rem;
+  border-bottom: 2px solid var(--ink);
+}
+.band {
+  position: absolute; height: 1.1rem;
+  background: var(--c); opacity: 0.22; border-radius: 2px;
+  transition: left 0.35s ease, width 0.35s ease;
+}
+.pin {
+  position: absolute; bottom: 0; width: 0; height: 100%;
+  transition: left 0.35s ease;
+}
+.pin::before {                     /* the stem */
+  content: ""; position: absolute; bottom: 0; left: -1.5px;
+  width: 3px; height: 1.6rem; background: var(--c);
+}
+.pin span {                        /* the age label on top of the stem */
+  position: absolute; bottom: 1.6rem; transform: translateX(-50%);
+  background: var(--c); color: #fff; font-weight: 800;
+  padding: 0 0.5rem; border-radius: 3px; white-space: nowrap; line-height: 1.6;
+}
+.ruler-ticks { position: relative; height: 2rem; }
+.tick {
+  position: absolute; top: 0; transform: translateX(-50%);
+  font-size: var(--step--1); color: var(--graphite); font-variant-numeric: tabular-nums;
+}
+.tick::before {
+  content: ""; position: absolute; top: -0.45rem; left: 50%;
+  width: 1px; height: 0.45rem; background: var(--ink);
+}
+
+/* ---------- footer ---------- */
+.colophon {
+  max-width: 76rem; margin: 1rem auto 0; padding: 1.5rem var(--gap) 3rem;
+  border-top: 1px solid var(--rule);
+  color: var(--graphite); font-size: var(--step--1);
+}
+.colophon p { margin: 0.25rem 0; max-width: 60em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .band, .pin { transition: none; }
+}
