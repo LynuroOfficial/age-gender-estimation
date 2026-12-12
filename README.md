@@ -1,5 +1,7 @@
 # Age & Gender Estimation from Face Images
 
+[![CI](https://github.com/LynuroOfficial/age-gender-estimation/actions/workflows/ci.yml/badge.svg)](https://github.com/LynuroOfficial/age-gender-estimation/actions/workflows/ci.yml)
+
 Deep-learning system that estimates a person's **age** (regression) and **gender**
 (classification) from a face photo or a live webcam stream, trained on the
 [UTKFace](https://susanqq.github.io/UTKFace/) dataset.
@@ -40,6 +42,45 @@ set the real age falls inside the interval 80.6 % of the time. Widths range from
 Images are processed in memory and never stored. The server needs only
 onnxruntime and OpenCV, not TensorFlow. The trained model ships in
 `models/age_gender_mobilenetv3.onnx` (13 MB); set `MODEL_PATH` to use another one.
+
+## Docker
+
+```bash
+docker build -t age-gender .
+docker run -p 7860:7860 age-gender     # open http://localhost:7860
+```
+
+The image contains only the run-time dependencies (`requirements-app.txt`:
+FastAPI, ONNX Runtime, headless OpenCV), no TensorFlow, and runs as a non-root
+user with a health check on `/api/health`.
+
+### Online demo (Hugging Face Spaces)
+
+1. Create a new Space at https://huggingface.co/new-space with SDK **Docker**.
+2. Push this repository to it (the model is over 10 MB, so track it with Git LFS):
+
+```bash
+git lfs install
+git lfs track "*.onnx"
+git remote add space https://huggingface.co/spaces/<user>/<space>
+git push space main
+```
+
+3. Add this header at the top of the README in the Space repository:
+
+```yaml
+---
+title: Age & Gender Estimation
+sdk: docker
+app_port: 7860
+---
+```
+
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push:
+the test suite in a TensorFlow-free environment, then a Docker build with a
+smoke test against `/api/health`.
 
 ## Project structure
 
@@ -184,4 +225,4 @@ should not be used for decisions about individuals.
 - [x] Phase 1: multi-task transfer-learning model, proper evaluation
 - [x] Phase 2: modern face detector + alignment, ONNX export, multi-face tracking
 - [x] Phase 3: REST + WebSocket API (FastAPI) and web interface
-- [ ] Phase 4: Docker packaging and deployment
+- [x] Phase 4: Docker image, CI, online demo on Hugging Face Spaces

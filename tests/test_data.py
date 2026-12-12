@@ -1,5 +1,8 @@
 import numpy as np
 import pandas as pd
+import pytest
+
+pytest.importorskip("tensorflow")  # the light CI job has no TensorFlow
 
 from src.data import parse_filename, split_dataframe
 

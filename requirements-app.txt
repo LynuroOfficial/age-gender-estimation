@@ -1,0 +1,7 @@
+# Run-time dependencies of the web app only (no TensorFlow): used by the Docker image.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+onnxruntime>=1.18
+opencv-python-headless>=4.8
+numpy>=1.26
