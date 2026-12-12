@@ -39,6 +39,9 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+`requirements.txt` pins versions for a local Python 3.11 setup. On **Google Colab**
+TensorFlow is preinstalled, so only run `pip install tabulate` there.
+
 Download UTKFace ("Aligned & Cropped Faces") and extract it so the images are in `UTKFace/`.
 
 ## Usage
