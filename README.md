@@ -25,9 +25,14 @@ ImageNet-pretrained backbones (transfer learning).
 │   ├── train.py          two-stage training (frozen backbone -> fine-tuning)
 │   ├── evaluate.py       test metrics, per-group error analysis, plots
 │   ├── compare.py        comparison table of all runs
-│   └── inference.py      predict on an image or webcam
+│   ├── benchmark.py      inference speed of every model
+│   ├── export_onnx.py    Keras -> ONNX export with output check
+│   ├── face.py           YuNet face detection + landmark-based alignment
+│   ├── tracking.py       multi-face tracking and smoothing for video
+│   ├── inference.py      photo / video / webcam prediction (ONNX or Keras)
+│   └── eval_pipeline.py  detection pipeline comparison on synthetic photos
 ├── tests/                unit tests
-├── assets/               face detector (Haar cascade)
+├── assets/               face detectors: YuNet (OpenCV Zoo, MIT licence) and Haar cascade (comparison only)
 └── legacy/               first version of the project (notebooks)
 ```
 
@@ -62,9 +67,16 @@ python -m src.evaluate runs/<run_name>
 python -m src.compare
 python -m src.benchmark
 
-# inference
-python -m src.inference --model runs/<run_name>/final_model.keras --image photo.jpg
-python -m src.inference --model runs/<run_name>/final_model.keras --webcam
+# export to ONNX (faster, no TensorFlow needed at inference time)
+python -m src.export_onnx runs/mobilenetv3
+
+# inference (default model: runs/mobilenetv3/model.onnx)
+python -m src.inference --image photo.jpg
+python -m src.inference --webcam
+python -m src.inference --video clip.mp4 --out result.mp4
+
+# compare face-detection pipelines (Haar vs. YuNet + alignment)
+python -m src.eval_pipeline --n 1000
 
 # tests
 pytest -q
@@ -100,9 +112,38 @@ Age MAE per age group (years):
 
 Errors grow with age, where UTKFace has far fewer samples.
 
+## Inference pipeline
+
+```
+frame -> YuNet face detector (box + 5 landmarks)
+      -> alignment: eyes mapped to the UTKFace layout (rotation + scale)
+      -> MobileNetV3 model, all faces in one batch (ONNX Runtime)
+      -> per-face tracking + smoothing (video)
+```
+
+The UTKFace crops have a fixed geometry (measured with YuNet: eye centre at
+(0.49, 0.29) of the image, eye distance 0.40 of its width, eyes horizontal).
+Every detected face is warped to the same geometry, so the network sees faces
+like the ones it was trained on.
+
+Comparison on 1,000 synthetic photos built from test faces (random size, position
+and head tilt up to ±30°, `python -m src.eval_pipeline`):
+
+| Pipeline | Faces found | Age MAE | Gender acc |
+|---|---|---|---|
+| Ideal (original UTKFace crop) | 100 % | 5.17 | 93.9 % |
+| Haar cascade + square crop (phase 1) | 50.0 % | 7.53 | 88.4 % |
+| **YuNet + alignment (phase 2)** | **99.7 %** | **5.99** | **90.3 %** |
+
+Without head tilt, YuNet + alignment reaches 5.45 years, close to the ideal 5.22.
+
+Speed (laptop CPU, 640x480 frame, one face): detection 18 ms + model 6 ms,
+**~37 FPS end to end**. The ONNX model gives the same outputs as Keras
+(max difference 2e-5 years) and is 3x faster.
+
 ## Roadmap
 
 - [x] Phase 1: multi-task transfer-learning model, proper evaluation
-- [ ] Phase 2: modern face detector + alignment, ONNX export
+- [x] Phase 2: modern face detector + alignment, ONNX export, multi-face tracking
 - [ ] Phase 3: REST API (FastAPI) + web UI
 - [ ] Phase 4: Docker packaging and deployment
