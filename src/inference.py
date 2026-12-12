@@ -23,6 +23,8 @@ HAAR_PATH = ROOT / "assets" / "haarcascade_frontalface_default.xml"
 class AgeGenderPredictor:
     def __init__(self, model_path: str | Path, margin: float = 0.25):
         self.model = tf.keras.models.load_model(model_path)
+        # compiled graph: ~5x faster than model.predict() for one frame at a time
+        self._infer = tf.function(lambda x: self.model(x, training=False), reduce_retracing=True)
         _, h, w, c = self.model.input_shape
         self.size, self.grayscale = h, c == 1
         self.margin = margin  # UTKFace crops include some hair/chin -> enlarge detections
@@ -52,9 +54,9 @@ class AgeGenderPredictor:
         if not boxes:
             return []
         batch = np.stack([self._crop(bgr, b) for b in boxes])
-        out = self.model.predict(batch, verbose=0)
+        out = self._infer(tf.constant(batch))
         results = []
-        for box, age, g in zip(boxes, out["age"].ravel(), out["gender"].ravel()):
+        for box, age, g in zip(boxes, out["age"].numpy().ravel(), out["gender"].numpy().ravel()):
             results.append({
                 "box": box,
                 "age": float(np.clip(age, 0, 100)),

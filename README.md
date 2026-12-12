@@ -57,9 +57,10 @@ python -m src.train --backbone resnet50
 # quick smoke test on 500 images
 python -m src.train --limit 500 --epochs-head 1 --epochs-finetune 1
 
-# re-evaluate a run / compare all runs
+# re-evaluate a run / compare all runs / measure speed
 python -m src.evaluate runs/<run_name>
 python -m src.compare
+python -m src.benchmark
 
 # inference
 python -m src.inference --model runs/<run_name>/final_model.keras --image photo.jpg
@@ -78,15 +79,25 @@ confusion matrix and the worst predictions.
 
 Held-out test set: 3,553 images (15 % of UTKFace), trained on a Colab T4 GPU.
 
-| Model | Params | Age MAE ↓ | Age RMSE ↓ | Error ≤ 5 y | Gender acc ↑ | Train time |
-|---|---|---|---|---|---|---|
-| Baseline CNN (from scratch, 128 gray) | 1.77 M | 6.09 | 8.60 | 55.2 % | 87.7 % | 16 min |
-| **EfficientNetB0 (transfer learning)** | 4.54 M | **5.00** | **7.09** | **62.2 %** | **92.8 %** | 106 min |
-| MobileNetV3-Large | – | – | – | – | – | – |
-| ResNet50V2 | – | – | – | – | – | – |
+| Model | Params | Age MAE ↓ | Age RMSE ↓ | Error ≤ 5 y | Gender acc ↑ | CPU ms/face ↓ | Train time |
+|---|---|---|---|---|---|---|---|
+| Baseline CNN (from scratch, 128 gray) | 1.77 M | 6.09 | 8.60 | 55.2 % | 87.7 % | 4.8 | 16 min |
+| EfficientNetB0 (transfer learning) | 4.54 M | 5.00 | **7.09** | 62.2 % | 92.8 % | 43.7 | 106 min |
+| **MobileNetV3-Large (transfer learning)** | 3.37 M | **5.00** | 7.18 | **62.8 %** | **93.1 %** | **18.3** | 102 min |
 
-Age MAE per age group (EfficientNetB0): 0-12: 2.2 · 13-20: 5.5 · 21-30: 3.7 ·
-31-40: 5.5 · 41-50: 7.5 · 51-60: 7.3 · 61-70: 7.2 · 70+: 8.4 years.
+CPU speed: single face, laptop CPU, `python -m src.benchmark`.
+
+**Chosen model: MobileNetV3-Large.** Same accuracy as EfficientNetB0 at 2.4x the speed
+(~55 faces/s on CPU), which matters for the real-time webcam demo.
+
+Age MAE per age group (years):
+
+| | 0-12 | 13-20 | 21-30 | 31-40 | 41-50 | 51-60 | 61-70 | 70+ |
+|---|---|---|---|---|---|---|---|---|
+| Baseline | 3.0 | 7.1 | 4.2 | 5.8 | 8.2 | 9.2 | 10.1 | 13.3 |
+| EfficientNetB0 | 2.2 | 5.5 | 3.7 | 5.5 | 7.5 | 7.3 | 7.2 | 8.4 |
+| MobileNetV3 | 2.0 | 4.9 | 3.5 | 5.8 | 7.3 | 7.3 | 7.5 | 9.8 |
+
 Errors grow with age, where UTKFace has far fewer samples.
 
 ## Roadmap
