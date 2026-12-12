@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------
+# Age & Gender Estimation - training configuration
+# Every value can be overridden from the command line, e.g.:
+#   python -m src.train --backbone mobilenetv3 --epochs-head 3
+# ---------------------------------------------------------------
+
+data:
+  dir: UTKFace            # folder containing UTKFace images
+  min_age: 1
+  max_age: 100
+  val_size: 0.15          # fraction of the whole dataset
+  test_size: 0.15
+  seed: 42
+
+model:
+  backbone: efficientnetb0   # baseline | efficientnetb0 | mobilenetv3 | resnet50
+  img_size: 224              # baseline uses grayscale, pretrained models use RGB
+  dropout: 0.3
+  dense_units: 256
+
+train:
+  batch_size: 32
+  epochs_head: 5          # stage 1: backbone frozen, train only the heads
+  epochs_finetune: 20     # stage 2: unfreeze top of backbone
+  lr_head: 1.0e-3
+  lr_finetune: 1.0e-4
+  unfreeze_layers: 60     # how many last backbone layers to unfreeze
+  age_loss_weight: 1.0
+  gender_loss_weight: 10.0  # age loss is in "years", gender loss is ~0.7; balance them
+  patience: 5
+  augment: true
+  limit: null             # use only N images (quick experiments / smoke tests)
+
+output:
+  runs_dir: runs

@@ -1,0 +1,24 @@
+# dataset (download separately, see README)
+UTKFace/
+data/
+
+# training outputs
+runs/
+*.keras
+*.h5
+legacy/model
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# editors / OS
+.vscode/
+.idea/
+.claude/
+Thumbs.db
+.DS_Store
