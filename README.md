@@ -54,27 +54,24 @@ The image contains only the run-time dependencies (`requirements-app.txt`:
 FastAPI, ONNX Runtime, headless OpenCV), no TensorFlow, and runs as a non-root
 user with a health check on `/api/health`.
 
-### Online demo (Hugging Face Spaces)
+### Online demo (no server)
 
-1. Create a new Space at https://huggingface.co/new-space with SDK **Docker**.
-2. Push this repository to it (the model is over 10 MB, so track it with Git LFS):
+**Live demo: https://huggingface.co/spaces/lynuro/age-gender**
+
+The online demo runs the whole pipeline in the visitor's browser with
+[ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/): YuNet detection,
+alignment, the MobileNetV3 model, the calibrated interval and the live tracker are
+ported to JavaScript in `app/static/engine.js`. Photos never leave the device and
+no server is needed, so it is hosted for free as a static site.
 
 ```bash
-git lfs install
-git lfs track "*.onnx"
-git remote add space https://huggingface.co/spaces/<user>/<space>
-git push space main
+python scripts/build_web.py      # -> web_dist/ (any static host: HF Static Space, GitHub Pages)
 ```
 
-3. Add this header at the top of the README in the Space repository:
-
-```yaml
----
-title: Age & Gender Estimation
-sdk: docker
-app_port: 7860
----
-```
+The interface is the same file set as the FastAPI app; `app.js` uses the local
+engine when `engine.js` is loaded and the server API otherwise. On six test photos
+the browser and the Python server agree on gender in all cases and on age within
+1.7 years (mostly under 1 year), against a model error of about 5 years.
 
 ## Continuous integration
 
@@ -225,4 +222,4 @@ should not be used for decisions about individuals.
 - [x] Phase 1: multi-task transfer-learning model, proper evaluation
 - [x] Phase 2: modern face detector + alignment, ONNX export, multi-face tracking
 - [x] Phase 3: REST + WebSocket API (FastAPI) and web interface
-- [x] Phase 4: Docker image, CI, online demo on Hugging Face Spaces
+- [x] Phase 4: Docker image, CI, in-browser online demo (Hugging Face Spaces)

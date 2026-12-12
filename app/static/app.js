@@ -23,6 +23,10 @@ let mode = "photo";
 let last = null;     // last prediction (for redrawing the overlay on resize)
 let camera = null;   // { stream, ws, timer }
 
+// Static online demo: the model runs in the browser (engine.js), no server.
+const engine = window.LocalEngine || null;
+let engineReady = null;
+
 // ------------------------------------------------------------------ Dynamic Island
 let islandTimer = null;
 function island(text, kind = "ok", hold = 2600) {
@@ -246,14 +250,18 @@ async function analysePhoto(file) {
   island("در حال تحلیل چهره‌ها…", "busy", 0);
 
   try {
-    const body = new FormData();
-    body.append("file", file);
-    const [res] = await Promise.all([
-      fetch("/api/predict", { method: "POST", body }),
-      new Promise((r) => setTimeout(r, reduceMotion ? 0 : 650)), // let the scan read as a moment
-    ]);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "خطای سرور");
+    const pause = new Promise((r) => setTimeout(r, reduceMotion ? 0 : 650)); // let the scan read as a moment
+    let data;
+    if (engine) {
+      await engineReady;
+      [data] = await Promise.all([engine.predict(els.photo), pause]);
+    } else {
+      const body = new FormData();
+      body.append("file", file);
+      const [res] = await Promise.all([fetch("api/predict", { method: "POST", body }), pause]);
+      data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "خطای سرور");
+    }
     setBusy(false);
     render(data);
     els.meter.textContent = `${fa(data.time_ms)} میلی‌ثانیه`;
@@ -312,6 +320,8 @@ async function startCamera() {
   els.view.classList.remove("enter"); void els.view.offsetWidth; els.view.classList.add("enter");
   els.stop.hidden = false;
 
+  if (engine) return runLocalCamera(stream);
+
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/stream`);
   const grab = document.createElement("canvas");
@@ -344,10 +354,33 @@ async function startCamera() {
   ws.onerror = () => island("ارتباط با سرور قطع شد. صفحه را دوباره باز کنید", "error", 6000);
 }
 
+// Live camera with the in-browser engine: one frame at a time, as fast as the device allows.
+async function runLocalCamera(stream) {
+  await engineReady;
+  const tracker = new engine.Tracker(0.15);
+  const session = { stream, ws: null, timer: null };
+  camera = session;
+  island("دوربین زنده فعال شد", "ok");
+  let frames = 0, since = performance.now();
+  while (camera === session) {
+    if (els.video.videoWidth) {
+      try { render(await engine.predict(els.video, tracker)); } catch { /* skip a bad frame */ }
+      if (camera !== session) break;
+      frames += 1;
+      const now = performance.now();
+      if (now - since > 1000) {
+        els.meter.textContent = `${fa(frames * 1000 / (now - since))} فریم در ثانیه`;
+        frames = 0; since = now;
+      }
+    }
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+}
+
 function stopCamera() {
   if (!camera) return;
   clearInterval(camera.timer);
-  camera.ws.close();
+  if (camera.ws) camera.ws.close();
   camera.stream.getTracks().forEach((t) => t.stop());
   camera = null;
   els.video.srcObject = null;
@@ -373,4 +406,11 @@ els.tabPhoto.addEventListener("click", () => selectMode("photo"));
 els.tabCamera.addEventListener("click", () => selectMode("camera"));
 
 render(null);
-setTimeout(() => island("مدل آماده است", "ok", 2200), 400);
+if (engine) {
+  island("در حال بارگذاری مدل…", "busy", 0);
+  engineReady = engine.load()
+    .then(() => island("مدل آماده است؛ عکس‌ها از دستگاه شما خارج نمی‌شوند", "ok", 3200))
+    .catch(() => island("بارگذاری مدل انجام نشد. صفحه را دوباره باز کنید", "error", 8000));
+} else {
+  setTimeout(() => island("مدل آماده است", "ok", 2200), 400);
+}
