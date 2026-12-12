@@ -2,34 +2,73 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>تخمین سن و جنسیت از چهره</title>
-  <meta name="description" content="تخمین سن و جنسیت از روی عکس یا وبکم با یادگیری عمیق">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#04050d">
+  <title>تشخیص سن و جنسیت از چهره</title>
+  <meta name="description" content="تخمین سن و جنسیت از روی عکس یا دوربین با یادگیری عمیق">
   <link rel="preload" href="/static/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="masthead">
-    <h1>چند ساله به نظر می‌رسد؟</h1>
-    <p class="lede">یک عکس بدهید یا دوربین را روشن کنید. مدل برای هر چهره، سن ظاهری و جنسیت را تخمین می‌زند.</p>
-  </header>
+  <div class="backdrop" aria-hidden="true">
+    <span class="aurora a1"></span><span class="aurora a2"></span><span class="aurora a3"></span>
+    <span class="grid"></span>
+  </div>
 
-  <main class="layout">
-    <section class="stage-col" aria-label="تصویر ورودی">
-      <div class="modes" role="tablist" aria-label="منبع تصویر">
-        <button role="tab" id="tab-photo" aria-selected="true" aria-controls="stage">عکس</button>
-        <button role="tab" id="tab-camera" aria-selected="false" aria-controls="stage">دوربین زنده</button>
+  <div class="app">
+    <header class="topbar glass">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#22e4ff"/><stop offset=".5" stop-color="#a46bff"/><stop offset="1" stop-color="#ff4fd8"/>
+          </linearGradient></defs>
+          <path d="M5 11V5h6M21 5h6v6M27 21v6h-6M11 27H5v-6" stroke="url(#bm)" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+          <circle cx="16" cy="16" r="4.5" fill="url(#bm)"/>
+        </svg>
+        <div>
+          <h1 class="neon-text">تشخیص سن و جنسیت</h1>
+          <p class="brand-sub">یادگیری عمیق روی چهره</p>
+        </div>
       </div>
 
-      <div class="stage" id="stage">
+      <div class="segmented" role="tablist" aria-label="منبع تصویر">
+        <span class="seg-thumb" aria-hidden="true"></span>
+        <button role="tab" id="tab-photo" aria-selected="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>
+          عکس
+        </button>
+        <button role="tab" id="tab-camera" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg>
+          دوربین زنده
+        </button>
+      </div>
+
+      <div class="model-chip">
+        <span class="pulse"></span>
+        <span>MobileNetV3 · ONNX</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage glass" id="stage" aria-label="تصویر ورودی">
         <span class="corner tl"></span><span class="corner tr"></span>
         <span class="corner bl"></span><span class="corner br"></span>
 
+        <!-- Dynamic Island: one place for every status message -->
+        <div class="island" id="island" role="status" aria-live="polite">
+          <span class="island-icon"></span>
+          <span class="island-text" id="island-text">آماده</span>
+        </div>
+
         <label class="drop" id="drop">
           <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <span class="drop-orb" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          </span>
           <span class="drop-title">عکس را اینجا رها کنید</span>
-          <span class="drop-sub">یا برای انتخاب فایل کلیک کنید. JPEG، PNG یا WebP، تا ۱۰ مگابایت</span>
+          <span class="drop-sub">یا کلیک کنید و از دستگاه انتخاب کنید</span>
+          <span class="drop-hint">JPEG، PNG یا WebP تا ۱۰ مگابایت</span>
         </label>
 
         <div class="view" id="view" hidden>
@@ -38,37 +77,51 @@
           <canvas id="overlay" aria-hidden="true"></canvas>
         </div>
 
-        <p class="status" id="status" role="status" aria-live="polite"></p>
-      </div>
+        <span class="scanline" id="scanline" aria-hidden="true"></span>
 
-      <div class="stage-actions">
-        <button class="secondary" id="another" hidden>عکس دیگر</button>
-        <button class="secondary" id="stop" hidden>خاموش کردن دوربین</button>
-        <span class="meter" id="meter"></span>
-      </div>
-    </section>
+        <div class="stage-bar">
+          <button class="pill-btn" id="another" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg>
+            عکس دیگر
+          </button>
+          <button class="pill-btn danger" id="stop" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+            خاموش کردن دوربین
+          </button>
+          <span class="meter" id="meter"></span>
+        </div>
+      </section>
 
-    <section class="results-col" aria-labelledby="results-title">
-      <h2 id="results-title">نتیجه</h2>
-      <ol class="faces" id="faces"></ol>
-      <p class="empty" id="empty">هنوز تصویری بررسی نشده است.</p>
-    </section>
+      <aside class="panel glass" aria-labelledby="panel-title">
+        <div class="panel-head">
+          <h2 id="panel-title">نتایج</h2>
+          <span class="count" id="count">۰ چهره</span>
+        </div>
 
-    <section class="ruler-wrap" aria-labelledby="ruler-title">
-      <h2 id="ruler-title">روی خط سن</h2>
-      <p class="ruler-note">هر نوار، بازه‌ای است که سن واقعی به احتمال زیاد در آن است. مدل روی داده آزمون به‌طور میانگین ۵ سال خطا دارد.</p>
-      <div class="ruler" id="ruler">
-        <div class="ruler-track" id="ruler-track"></div>
-        <div class="ruler-ticks" id="ruler-ticks" aria-hidden="true"></div>
-      </div>
-    </section>
-  </main>
+        <ol class="cards" id="cards"></ol>
 
-  <footer class="colophon">
-    <p>تصویرها فقط در حافظه پردازش می‌شوند و هیچ‌جا ذخیره نمی‌شوند.</p>
-    <p>سن تخمینی، سن ظاهری است و ممکن است با سن واقعی فرق کند. جنسیت فقط به دو دسته‌ای که در داده آموزشی بوده محدود است.</p>
-    <p>مدل MobileNetV3 که روی دیتاست UTKFace آموزش دیده، با تشخیص چهره YuNet. برای برنامه‌نویس‌ها: <a href="/docs">مستندات API</a></p>
-  </footer>
+        <div class="empty" id="empty">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M10 22V12a2 2 0 0 1 2-2h10M42 10h10a2 2 0 0 1 2 2v10M54 42v10a2 2 0 0 1-2 2H42M22 54H12a2 2 0 0 1-2-2V42"/>
+            <circle cx="32" cy="28" r="8"/><path d="M19 47c2.5-6 7.5-9 13-9s10.5 3 13 9"/>
+          </svg>
+          <p id="empty-text">یک عکس بدهید یا دوربین را روشن کنید تا سن و جنسیت هر چهره اینجا نمایش داده شود.</p>
+        </div>
+
+        <div class="scale" aria-label="جایگاه سن‌ها روی محور ۰ تا ۱۰۰ سال">
+          <div class="scale-track" id="scale-track"></div>
+          <div class="scale-ticks" aria-hidden="true">
+            <span>۰</span><span>۲۰</span><span>۴۰</span><span>۶۰</span><span>۸۰</span><span>۱۰۰</span>
+          </div>
+        </div>
+
+        <p class="fineprint">
+          تصویرها فقط در حافظه پردازش می‌شوند و ذخیره نمی‌شوند. خطای میانگین مدل حدود ۵ سال است.
+          <a href="/docs">مستندات API</a>
+        </p>
+      </aside>
+    </main>
+  </div>
 
   <script src="/static/app.js" defer></script>
 </body>

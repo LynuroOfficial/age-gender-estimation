@@ -1,94 +1,147 @@
 "use strict";
 
-// One colour per person (by face id), not by gender.
-const PALETTE = ["#2f4fd0", "#c27c00", "#0e8285", "#8a3a76", "#4f7a28", "#b0472d"];
+// One neon colour per person (by face id), never by gender.
+const PALETTE = ["#22e4ff", "#ff4fd8", "#b6ff5c", "#a46bff", "#5685ff", "#ffb347"];
 const colorFor = (id) => PALETTE[(id - 1) % PALETTE.length];
-const fa = (n, digits = 0) =>
-  Number(n).toLocaleString("fa-IR", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const fa = (n, d = 0) => Number(n).toLocaleString("fa-IR", { maximumFractionDigits: d, minimumFractionDigits: d });
 const GENDER = { female: "زن", male: "مرد" };
+const RING = 163.4; // circumference of the confidence ring (r = 26)
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  tabPhoto: $("tab-photo"), tabCamera: $("tab-camera"),
-  drop: $("drop"), file: $("file"), view: $("view"),
+  island: $("island"), islandText: $("island-text"),
+  seg: document.querySelector(".segmented"), tabPhoto: $("tab-photo"), tabCamera: $("tab-camera"),
+  stage: $("stage"), drop: $("drop"), file: $("file"), view: $("view"),
   photo: $("photo"), video: $("video"), overlay: $("overlay"),
-  status: $("status"), another: $("another"), stop: $("stop"), meter: $("meter"),
-  faces: $("faces"), empty: $("empty"), track: $("ruler-track"), ticks: $("ruler-ticks"),
+  another: $("another"), stop: $("stop"), meter: $("meter"),
+  cards: $("cards"), count: $("count"), empty: $("empty"), emptyText: $("empty-text"),
+  scale: $("scale-track"),
 };
 
 let mode = "photo";
-let last = null;            // last prediction, for redrawing on resize
-let camera = null;          // { stream, ws, timer }
+let last = null;     // last prediction (for redrawing the overlay on resize)
+let camera = null;   // { stream, ws, timer }
 
-// ------------------------------------------------------------------ status
-function setStatus(text, isError = false) {
-  els.status.textContent = text;
-  els.status.classList.toggle("error", isError);
+// ------------------------------------------------------------------ Dynamic Island
+let islandTimer = null;
+function island(text, kind = "ok", hold = 2600) {
+  clearTimeout(islandTimer);
+  els.island.dataset.kind = kind;
+  els.islandText.textContent = text;
+  els.island.classList.add("show");
+  if (hold) islandTimer = setTimeout(() => els.island.classList.remove("show"), hold);
+}
+const hideIsland = () => els.island.classList.remove("show");
+
+// ------------------------------------------------------------------ helpers
+function countUp(el, to) {
+  const from = Number(el.dataset.v || 0);
+  el.dataset.v = to;
+  if (reduceMotion || from === to) { el.textContent = fa(to); return; }
+  const start = performance.now(), dur = 900;
+  const step = (t) => {
+    const p = Math.min(1, (t - start) / dur);
+    const eased = 1 - Math.pow(1 - p, 4);
+    el.textContent = fa(Math.round(from + (to - from) * eased));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
-// ------------------------------------------------------------------ ruler ticks
-for (let a = 0; a <= 100; a += 10) {
-  const t = document.createElement("span");
-  t.className = "tick";
-  t.style.left = `${a}%`;
-  t.textContent = fa(a);
-  els.ticks.appendChild(t);
+function setBusy(on) {
+  els.stage.classList.toggle("busy", on);
+  els.stage.style.setProperty("--stage-h", `${els.stage.clientHeight}px`);
 }
 
-// ------------------------------------------------------------------ rendering
-function renderResults(pred) {
+// ------------------------------------------------------------------ results
+function cardFor(face, index) {
+  const li = document.createElement("li");
+  li.className = "card";
+  li.dataset.id = face.id;
+  li.style.setProperty("--c", colorFor(face.id));
+  li.style.setProperty("--i", index);
+  li.innerHTML = `
+    <div class="card-head"><span class="card-dot"></span><span class="who"></span><span class="gender"></span></div>
+    <div class="card-age"><span class="num" data-v="0">۰</span><span class="unit">سال</span></div>
+    <div class="ring" title="اطمینان مدل به جنسیت">
+      <svg viewBox="0 0 62 62"><circle class="bg" cx="31" cy="31" r="26"/><circle class="fg" cx="31" cy="31" r="26"/></svg>
+      <b></b>
+    </div>
+    <div class="card-range">
+      <div class="range-bar"><span class="range-fill"></span><span class="range-dot"></span></div>
+      <p class="range-text"></p>
+    </div>`;
+  return li;
+}
+
+function updateCard(li, f, n) {
+  li.querySelector(".who").textContent = `نفر ${fa(n)}`;
+  li.querySelector(".gender").textContent = GENDER[f.gender];
+  countUp(li.querySelector(".num"), Math.round(f.age));
+  const conf = Math.round(f.gender_confidence * 100);
+  li.querySelector(".ring b").textContent = `${fa(conf)}٪`;
+  requestAnimationFrame(() => {
+    li.querySelector(".ring .fg").style.strokeDashoffset = RING * (1 - f.gender_confidence);
+  });
+  const fill = li.querySelector(".range-fill");
+  fill.style.left = `${f.age_range[0]}%`;
+  fill.style.width = `${f.age_range[1] - f.age_range[0]}%`;
+  li.querySelector(".range-dot").style.left = `${Math.min(100, Math.max(0, f.age))}%`;
+  li.querySelector(".range-text").textContent =
+    `به احتمال زیاد بین ${fa(f.age_range[0])} تا ${fa(f.age_range[1])} سال`;
+}
+
+function render(pred) {
   last = pred;
   drawOverlay();
   const faces = pred ? pred.faces : [];
+  els.count.textContent = `${fa(faces.length)} چهره`;
 
-  els.faces.replaceChildren(...faces.map((f) => {
-    const li = document.createElement("li");
-    li.className = "face";
-    li.style.setProperty("--c", colorFor(f.id));
-    li.innerHTML = `
-      <div class="face-age">${fa(f.age)}<small>سال</small></div>
-      <div class="face-detail">
-        بین ${fa(f.age_range[0])} تا ${fa(f.age_range[1])} سال<br>
-        <strong>${GENDER[f.gender]}</strong>، با اطمینان ${fa(f.gender_confidence * 100)}٪
-      </div>`;
-    return li;
-  }));
-
-  if (!pred) {
-    els.empty.textContent = "هنوز تصویری بررسی نشده است.";
-  } else if (faces.length === 0) {
-    els.empty.textContent = mode === "camera"
-      ? "چهره‌ای در تصویر نیست. رو به دوربین بنشینید و نور صورت را بیشتر کنید."
-      : "در این عکس چهره‌ای پیدا نشد. عکسی انتخاب کنید که صورت از روبه‌رو و واضح دیده شود.";
-  }
-  els.empty.hidden = faces.length > 0;
-
-  // ruler: keep existing elements so positions animate instead of jumping
-  const seen = new Set();
-  for (const f of faces) {
-    seen.add(String(f.id));
-    let band = els.track.querySelector(`.band[data-id="${f.id}"]`);
-    let pin = els.track.querySelector(`.pin[data-id="${f.id}"]`);
-    if (!band) {
-      band = Object.assign(document.createElement("div"), { className: "band" });
-      pin = Object.assign(document.createElement("div"), { className: "pin" });
-      pin.appendChild(document.createElement("span"));
-      band.dataset.id = pin.dataset.id = f.id;
-      band.style.setProperty("--c", colorFor(f.id));
-      pin.style.setProperty("--c", colorFor(f.id));
-      els.track.append(band, pin);
+  // cards are keyed by face id: existing ones update in place, new ones spring in
+  const keep = new Set(faces.map((f) => String(f.id)));
+  for (const li of [...els.cards.children]) {
+    if (!keep.has(li.dataset.id) && !li.classList.contains("leaving")) {
+      li.classList.add("leaving");
+      li.addEventListener("animationend", () => li.remove(), { once: true });
     }
-    band.style.left = `${f.age_range[0]}%`;
-    band.style.width = `${f.age_range[1] - f.age_range[0]}%`;
-    band.style.bottom = "0.35rem";
-    pin.style.left = `${Math.min(100, Math.max(0, f.age))}%`;
-    pin.firstChild.textContent = fa(f.age);
   }
-  for (const el of [...els.track.children]) {
-    if (!seen.has(el.dataset.id)) el.remove();
+  faces.forEach((f, i) => {
+    let li = els.cards.querySelector(`.card[data-id="${f.id}"]:not(.leaving)`);
+    if (!li) { li = cardFor(f, i); els.cards.appendChild(li); }
+    updateCard(li, f, i + 1);
+    els.cards.appendChild(li); // keep order
+  });
+
+  // age scale
+  const pins = new Map([...els.scale.children].map((p) => [p.dataset.id, p]));
+  for (const f of faces) {
+    let pin = pins.get(String(f.id));
+    if (!pin) {
+      pin = document.createElement("span");
+      pin.className = "scale-pin";
+      pin.dataset.id = f.id;
+      pin.style.setProperty("--c", colorFor(f.id));
+      pin.innerHTML = "<b></b><i></i>";
+      els.scale.appendChild(pin);
+    }
+    pins.delete(String(f.id));
+    pin.style.left = `${Math.min(97, Math.max(3, f.age))}%`;
+    pin.querySelector("b").textContent = fa(f.age);
+  }
+  pins.forEach((p) => p.remove());
+
+  els.empty.hidden = faces.length > 0;
+  if (!pred) {
+    els.emptyText.textContent = "یک عکس بدهید یا دوربین را روشن کنید تا سن و جنسیت هر چهره اینجا نمایش داده شود.";
+  } else if (!faces.length) {
+    els.emptyText.textContent = mode === "camera"
+      ? "چهره‌ای دیده نمی‌شود. رو به دوربین قرار بگیرید و نور صورت را بیشتر کنید."
+      : "در این عکس چهره‌ای پیدا نشد. عکسی انتخاب کنید که صورت از روبه‌رو و واضح دیده شود.";
   }
 }
 
+// ------------------------------------------------------------------ overlay (neon boxes)
 function drawOverlay() {
   const c = els.overlay;
   const W = c.clientWidth, H = c.clientHeight;
@@ -99,131 +152,160 @@ function drawOverlay() {
   ctx.clearRect(0, 0, W, H);
   if (!last || !last.width) return;
 
-  // area actually covered by the image inside the stage (object-fit: contain)
   const s = Math.min(W / last.width, H / last.height);
   const w = last.width * s, ox = (W - w) / 2, oy = (H - last.height * s) / 2;
-  ctx.font = `800 ${Math.max(14, Math.round(w / 32))}px Vazirmatn, sans-serif`;
-  ctx.textBaseline = "top";
+  const fs = Math.max(13, Math.min(18, w / 40));
+  ctx.font = `800 ${fs}px Vazirmatn, sans-serif`;
+
   for (const f of last.faces) {
     let x = f.box.x * s;
     const y = oy + f.box.y * s, bw = f.box.w * s, bh = f.box.h * s;
-    if (mode === "camera") x = w - x - bw;          // the video is shown mirrored
+    if (mode === "camera") x = w - x - bw;     // the video is shown mirrored
     x += ox;
     const col = colorFor(f.id);
-    ctx.lineWidth = Math.max(2, w / 300);
-    ctx.strokeStyle = col;
-    ctx.strokeRect(x, y, bw, bh);
+    const L = Math.min(bw, bh) * 0.28, r = Math.min(12, L / 2);
 
+    // soft fill + neon corner brackets
+    ctx.fillStyle = col + "14";
+    ctx.beginPath(); ctx.roundRect(x, y, bw, bh, r); ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.shadowColor = col; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(x, y + L); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.lineTo(x + L, y);
+    ctx.moveTo(x + bw - L, y); ctx.lineTo(x + bw - r, y); ctx.quadraticCurveTo(x + bw, y, x + bw, y + r); ctx.lineTo(x + bw, y + L);
+    ctx.moveTo(x + bw, y + bh - L); ctx.lineTo(x + bw, y + bh - r); ctx.quadraticCurveTo(x + bw, y + bh, x + bw - r, y + bh); ctx.lineTo(x + bw - L, y + bh);
+    ctx.moveTo(x + L, y + bh); ctx.lineTo(x + r, y + bh); ctx.quadraticCurveTo(x, y + bh, x, y + bh - r); ctx.lineTo(x, y + bh - L);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // label chip above the face
     const label = `${fa(f.age)} سال، ${GENDER[f.gender]}`;
-    const tw = ctx.measureText(label).width + 14;
-    const th = parseInt(ctx.font.split(" ")[1], 10) * 1.5;
-    const ty = y - th >= 0 ? y - th : y + bh;
-    ctx.fillStyle = col;
-    ctx.fillRect(x, ty, tw, th);
+    const tw = ctx.measureText(label).width + 22, th = fs * 1.9;
+    const lx = Math.max(ox, Math.min(x + bw / 2 - tw / 2, ox + w - tw));
+    const ly = y - th - 8 >= oy ? y - th - 8 : y + bh + 8;
+    ctx.fillStyle = "rgba(4,5,13,0.78)";
+    ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(lx, ly, tw, th, th / 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#fff";
-    ctx.direction = "rtl";
-    ctx.textAlign = "right";
-    ctx.fillText(label, x + tw - 7, ty + th * 0.18);
+    ctx.direction = "rtl"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, lx + tw / 2, ly + th / 2 + 1);
   }
 }
-window.addEventListener("resize", drawOverlay);
+new ResizeObserver(drawOverlay).observe(els.overlay);
 
 // ------------------------------------------------------------------ photo mode
 async function analysePhoto(file) {
   if (!file) return;
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-    setStatus("این نوع فایل پشتیبانی نمی‌شود. یک عکس JPEG، PNG یا WebP انتخاب کنید.", true);
+    island("این فایل عکس نیست. JPEG، PNG یا WebP انتخاب کنید", "error", 4000);
     return;
   }
   if (file.size > 10 * 1024 * 1024) {
-    setStatus("حجم عکس بیشتر از ۱۰ مگابایت است. عکس کوچک‌تری انتخاب کنید.", true);
+    island("حجم عکس بیشتر از ۱۰ مگابایت است", "error", 4000);
     return;
   }
+  render(null);
   els.photo.src = URL.createObjectURL(file);
   await els.photo.decode().catch(() => {});
   els.drop.hidden = true;
   els.view.hidden = false;
   els.photo.hidden = false;
+  els.view.classList.remove("enter"); void els.view.offsetWidth; els.view.classList.add("enter");
+  els.stage.classList.add("has-media");
   els.another.hidden = false;
-  renderResults(null);
-  setStatus("در حال بررسی عکس…");
+  els.meter.textContent = "";
+  setBusy(true);
+  island("در حال تحلیل چهره‌ها…", "busy", 0);
 
   try {
     const body = new FormData();
     body.append("file", file);
-    const res = await fetch("/api/predict", { method: "POST", body });
+    const [res] = await Promise.all([
+      fetch("/api/predict", { method: "POST", body }),
+      new Promise((r) => setTimeout(r, reduceMotion ? 0 : 650)), // let the scan read as a moment
+    ]);
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "خطای سرور");
-    setStatus("");
-    els.meter.textContent = `${fa(data.faces.length)} چهره در ${fa(data.time_ms)} میلی‌ثانیه`;
-    renderResults(data);
+    setBusy(false);
+    render(data);
+    els.meter.textContent = `${fa(data.time_ms)} میلی‌ثانیه`;
+    island(data.faces.length ? `${fa(data.faces.length)} چهره پیدا شد` : "چهره‌ای پیدا نشد",
+      data.faces.length ? "ok" : "error");
   } catch (err) {
-    setStatus(`بررسی عکس انجام نشد: ${err.message}`, true);
+    setBusy(false);
+    island(`بررسی انجام نشد: ${err.message}`, "error", 5000);
   }
 }
 
 els.file.addEventListener("change", () => analysePhoto(els.file.files[0]));
-els.drop.addEventListener("dragover", (e) => { e.preventDefault(); els.drop.classList.add("dragging"); });
-els.drop.addEventListener("dragleave", () => els.drop.classList.remove("dragging"));
-els.drop.addEventListener("drop", (e) => {
-  e.preventDefault();
-  els.drop.classList.remove("dragging");
-  analysePhoto(e.dataTransfer.files[0]);
-});
+for (const t of [els.drop, els.stage]) {
+  t.addEventListener("dragover", (e) => { if (mode !== "photo") return; e.preventDefault(); els.stage.classList.add("dragging"); });
+  t.addEventListener("dragleave", () => els.stage.classList.remove("dragging"));
+  t.addEventListener("drop", (e) => {
+    if (mode !== "photo") return;
+    e.preventDefault();
+    els.stage.classList.remove("dragging");
+    analysePhoto(e.dataTransfer.files[0]);
+  });
+}
 els.another.addEventListener("click", () => els.file.click());
 
 function resetPhoto() {
+  els.stage.classList.remove("has-media");
   els.view.hidden = true;
+  els.photo.hidden = true;
   els.drop.hidden = false;
   els.another.hidden = true;
   els.file.value = "";
   els.meter.textContent = "";
-  setStatus("");
-  renderResults(null);
+  render(null);
 }
 
 // ------------------------------------------------------------------ camera mode
 async function startCamera() {
+  render(null);
   els.drop.hidden = true;
-  els.view.hidden = false;
   els.photo.hidden = true;
+  els.view.hidden = false;
   els.video.hidden = false;
-  renderResults(null);
-  setStatus("در حال روشن کردن دوربین…");
+  island("در حال روشن کردن دوربین…", "busy", 0);
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" } });
-  } catch (err) {
-    setStatus("دسترسی به دوربین داده نشد. از تنظیمات مرورگر اجازه دوربین را برای این صفحه فعال کنید.", true);
+  } catch {
+    island("اجازه دوربین داده نشد. از تنظیمات مرورگر فعالش کنید", "error", 6000);
+    els.emptyText.textContent = "برای حالت زنده، در نوار آدرس مرورگر روی آیکون دوربین بزنید و اجازه دسترسی بدهید.";
     return;
   }
+  if (mode !== "camera") { stream.getTracks().forEach((t) => t.stop()); return; }
   els.video.srcObject = stream;
   await els.video.play();
+  els.stage.classList.add("has-media");
+  els.view.classList.remove("enter"); void els.view.offsetWidth; els.view.classList.add("enter");
   els.stop.hidden = false;
 
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/api/stream`);
-  ws.binaryType = "arraybuffer";
   const grab = document.createElement("canvas");
   let busy = false, frames = 0, since = performance.now();
   camera = { stream, ws, timer: null };
 
   const send = () => {
     if (!camera || ws.readyState !== WebSocket.OPEN || busy || !els.video.videoWidth) return;
-    const scale = Math.min(1, 480 / els.video.videoWidth);
-    grab.width = els.video.videoWidth * scale;
-    grab.height = els.video.videoHeight * scale;
+    const k = Math.min(1, 480 / els.video.videoWidth);
+    grab.width = els.video.videoWidth * k;
+    grab.height = els.video.videoHeight * k;
     grab.getContext("2d").drawImage(els.video, 0, 0, grab.width, grab.height);
     busy = true;
-    grab.toBlob((blob) => blob ? ws.send(blob) : (busy = false), "image/jpeg", 0.8);
+    grab.toBlob((b) => (b ? ws.send(b) : (busy = false)), "image/jpeg", 0.8);
   };
 
-  ws.onopen = () => { setStatus(""); camera.timer = setInterval(send, 30); };
+  ws.onopen = () => { island("دوربین زنده فعال شد", "ok"); camera.timer = setInterval(send, 30); };
   ws.onmessage = (e) => {
     busy = false;
     const data = JSON.parse(e.data);
     if (data.error) return;
-    renderResults(data);
+    render(data);
     frames += 1;
     const now = performance.now();
     if (now - since > 1000) {
@@ -231,7 +313,7 @@ async function startCamera() {
       frames = 0; since = now;
     }
   };
-  ws.onerror = () => setStatus("ارتباط با سرور قطع شد. صفحه را دوباره باز کنید.", true);
+  ws.onerror = () => island("ارتباط با سرور قطع شد. صفحه را دوباره باز کنید", "error", 6000);
 }
 
 function stopCamera() {
@@ -244,20 +326,23 @@ function stopCamera() {
   els.stop.hidden = true;
 }
 
-els.stop.addEventListener("click", () => { stopCamera(); selectMode("photo"); });
+els.stop.addEventListener("click", () => { selectMode("photo"); island("دوربین خاموش شد", "ok"); });
 
 // ------------------------------------------------------------------ tabs
 function selectMode(next) {
   if (next === mode && (next === "photo" || camera)) return;
   stopCamera();
   mode = next;
+  els.seg.dataset.mode = next;
   els.tabPhoto.setAttribute("aria-selected", String(next === "photo"));
   els.tabCamera.setAttribute("aria-selected", String(next === "camera"));
   els.video.hidden = next !== "camera";
   els.meter.textContent = "";
+  hideIsland();
   if (next === "photo") resetPhoto(); else startCamera();
 }
 els.tabPhoto.addEventListener("click", () => selectMode("photo"));
 els.tabCamera.addEventListener("click", () => selectMode("camera"));
 
-renderResults(null);
+render(null);
+setTimeout(() => island("مدل آماده است", "ok", 2200), 400);
