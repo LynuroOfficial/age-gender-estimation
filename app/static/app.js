@@ -1,8 +1,8 @@
 "use strict";
 
-// One neon colour per person (by face id), never by gender.
-const PALETTE = ["#22e4ff", "#ff4fd8", "#b6ff5c", "#a46bff", "#5685ff", "#ffb347"];
-const colorFor = (id) => PALETTE[(id - 1) % PALETTE.length];
+// Frame and card colour by predicted gender: pink for women, blue for men.
+const GENDER_COLOR = { female: "#ff4fd8", male: "#4f8bff" };
+const colorFor = (f) => GENDER_COLOR[f.gender];
 const fa = (n, d = 0) => Number(n).toLocaleString("fa-IR", { maximumFractionDigits: d, minimumFractionDigits: d });
 const GENDER = { female: "زن", male: "مرد" };
 const RING = 163.4; // circumference of the confidence ring (r = 26)
@@ -69,7 +69,7 @@ function cardFor(face, index) {
   const li = document.createElement("li");
   li.className = "card";
   li.dataset.id = face.id;
-  li.style.setProperty("--c", colorFor(face.id));
+  li.style.setProperty("--c", colorFor(face));
   li.style.setProperty("--i", index);
   li.innerHTML = `
     <div class="card-head"><span class="card-dot"></span><span class="who"></span><span class="gender"></span></div>
@@ -96,6 +96,7 @@ function updateCard(li, f, n, fresh) {
   if (li.dataset.key === key) return;          // nothing visible changed
   li.dataset.key = key;
 
+  li.style.setProperty("--c", colorFor(f));
   li.querySelector(".who").textContent = `نفر ${fa(n)}`;
   li.querySelector(".gender").textContent = GENDER[f.gender];
   const num = li.querySelector(".num");
@@ -147,11 +148,11 @@ function render(pred) {
       pin = document.createElement("span");
       pin.className = "scale-pin";
       pin.dataset.id = f.id;
-      pin.style.setProperty("--c", colorFor(f.id));
       pin.innerHTML = "<b></b><i></i>";
       els.scale.appendChild(pin);
     }
     pins.delete(String(f.id));
+    pin.style.setProperty("--c", colorFor(f));
     const a = shownAge.get(f.id) ?? Math.round(f.age);
     pin.style.left = `${Math.min(97, Math.max(3, a))}%`;
     pin.querySelector("b").textContent = fa(a);
@@ -189,7 +190,7 @@ function drawOverlay() {
     const y = oy + f.box.y * s, bw = f.box.w * s, bh = f.box.h * s;
     if (mode === "camera") x = w - x - bw;     // the video is shown mirrored
     x += ox;
-    const col = colorFor(f.id);
+    const col = colorFor(f);
     const L = Math.min(bw, bh) * 0.28, r = Math.min(12, L / 2);
 
     // soft fill + neon corner brackets
