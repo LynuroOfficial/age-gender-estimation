@@ -14,7 +14,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "web_dist"
 ORT_VERSION = "1.20.1"
-ORT_CDN = f"https://cdn.jsdelivr.net/npm/onnxruntime-web@{ORT_VERSION}/dist/"
+ORT_TARBALL = f"https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-{ORT_VERSION}.tgz"
+# the WebAssembly build of ONNX Runtime is served from the site itself (public CDNs
+# such as jsdelivr are not reachable from every network)
+ORT_FILES = ("ort.wasm.min.js", "ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs")
 
 SPACE_README = """---
 title: Age & Gender Estimation
@@ -50,15 +53,28 @@ def dynamic_yunet(src: Path, dst: Path) -> None:
     onnx.save(m, str(dst))
 
 
+def vendor_ort(dst: Path) -> None:
+    import io
+    import tarfile
+    import urllib.request
+
+    dst.mkdir(parents=True)
+    with urllib.request.urlopen(ORT_TARBALL, timeout=120) as r:
+        tar = tarfile.open(fileobj=io.BytesIO(r.read()), mode="r:gz")
+    for name in ORT_FILES:
+        (dst / name).write_bytes(tar.extractfile(f"package/dist/{name}").read())
+
+
 def main() -> None:
     if OUT.exists():
         shutil.rmtree(OUT)
     shutil.copytree(ROOT / "app" / "static", OUT / "static", ignore=shutil.ignore_patterns("index.html"))
 
     html = (ROOT / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    vendor_ort(OUT / "static" / "ort")
     engine = (
-        f'  <script src="{ORT_CDN}ort.min.js"></script>\n'
-        f'  <script>ort.env.wasm.wasmPaths = "{ORT_CDN}";</script>\n'
+        '  <script src="static/ort/ort.wasm.min.js"></script>\n'
+        '  <script>ort.env.wasm.wasmPaths = new URL("static/ort/", location.href).href;</script>\n'
         '  <script src="static/engine.js"></script>\n'
     )
     marker = '  <script src="static/app.js" defer></script>'
