@@ -39,8 +39,9 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-`requirements.txt` pins versions for a local Python 3.11 setup. On **Google Colab**
-TensorFlow is preinstalled, so only run `pip install tabulate` there.
+On **Google Colab** TensorFlow is preinstalled, so only run `pip install tabulate` there.
+Models saved by a newer Keras cannot be loaded by an older one: keep the local
+TensorFlow/Keras at least as new as the one used for training.
 
 Download UTKFace ("Aligned & Cropped Faces") and extract it so the images are in `UTKFace/`.
 
@@ -75,14 +76,18 @@ confusion matrix and the worst predictions.
 
 ## Results
 
-Run `python -m src.compare` after training. Test-set results:
+Held-out test set: 3,553 images (15 % of UTKFace), trained on a Colab T4 GPU.
 
-| Model | Params | Age MAE ↓ | Gender acc ↑ |
-|---|---|---|---|
-| Baseline CNN (from scratch, 128 gray) | – | – | – |
-| EfficientNetB0 (transfer learning) | – | – | – |
-| MobileNetV3-Large | – | – | – |
-| ResNet50V2 | – | – | – |
+| Model | Params | Age MAE ↓ | Age RMSE ↓ | Error ≤ 5 y | Gender acc ↑ | Train time |
+|---|---|---|---|---|---|---|
+| Baseline CNN (from scratch, 128 gray) | 1.77 M | 6.09 | 8.60 | 55.2 % | 87.7 % | 16 min |
+| **EfficientNetB0 (transfer learning)** | 4.54 M | **5.00** | **7.09** | **62.2 %** | **92.8 %** | 106 min |
+| MobileNetV3-Large | – | – | – | – | – | – |
+| ResNet50V2 | – | – | – | – | – | – |
+
+Age MAE per age group (EfficientNetB0): 0-12: 2.2 · 13-20: 5.5 · 21-30: 3.7 ·
+31-40: 5.5 · 41-50: 7.5 · 51-60: 7.3 · 61-70: 7.2 · 70+: 8.4 years.
+Errors grow with age, where UTKFace has far fewer samples.
 
 ## Roadmap
 

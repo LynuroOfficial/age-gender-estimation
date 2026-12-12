@@ -1,5 +1,6 @@
 # dataset (download separately, see README)
 UTKFace/
+*.zip
 data/
 
 # training outputs
